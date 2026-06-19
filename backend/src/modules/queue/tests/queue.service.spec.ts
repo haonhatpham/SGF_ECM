@@ -1,5 +1,6 @@
 import * as queueService from '../queue.service';
 import prisma from '../../../config/database';
+import { Pageable } from '../../../shared/pagination';
 
 jest.mock('../../../config/database', () => {
   const queueTicket = {
@@ -153,22 +154,72 @@ describe('QueueService', () => {
 
   describe('getOperatorQueue', () => {
     it('returns today tickets with the lowest waiting ticket as nextTicket', async () => {
-      mockPrisma.queueTicket.findMany.mockResolvedValue([
-        ticketRow({ id: 'T2', queueNumber: 2, status: 'called' }),
+      mockPrisma.queueTicket.findMany
+        .mockResolvedValueOnce([
+          ticketRow({ id: 'T2', queueNumber: 2, status: 'called' }),
+          ticketRow({ id: 'T1', queueNumber: 1, status: 'waiting' }),
+        ])
+        .mockResolvedValueOnce([
+          { status: 'called' },
+          { status: 'waiting' },
+          { status: 'waiting' },
+        ]);
+      mockPrisma.queueTicket.count.mockResolvedValue(3);
+      mockPrisma.queueTicket.findFirst.mockResolvedValue(
         ticketRow({ id: 'T1', queueNumber: 1, status: 'waiting' }),
-        ticketRow({ id: 'T3', queueNumber: 3, status: 'waiting' }),
-      ]);
+      );
 
       const result = await queueService.getOperatorQueue();
 
       expect(mockPrisma.queueTicket.findMany).toHaveBeenCalledWith({
         where: { queueDate: '2026-06-18' },
         orderBy: [{ status: 'asc' }, { queueNumber: 'asc' }],
+        skip: 0,
+        take: 20,
       });
       expect(result.nextTicket?.id).toBe('T1');
       expect(result.counts.waiting).toBe(2);
       expect(result.counts.called).toBe(1);
-      expect(result.tickets).toHaveLength(3);
+      expect(result.tickets).toHaveLength(2);
+      expect(result.pagination).toEqual({
+        page: 1,
+        limit: 20,
+        total: 3,
+        totalPages: 1,
+      });
+    });
+
+    it('filters by dining type and applies pageable skip, take, and sort', async () => {
+      mockPrisma.queueTicket.findMany
+        .mockResolvedValueOnce([
+          ticketRow({ id: 'T8', queueNumber: 8, diningType: 'instore' }),
+        ])
+        .mockResolvedValueOnce([{ status: 'waiting' }]);
+      mockPrisma.queueTicket.count.mockResolvedValue(13);
+      mockPrisma.queueTicket.findFirst.mockResolvedValue(
+        ticketRow({ id: 'T1', queueNumber: 1, status: 'waiting' }),
+      );
+
+      const result = await queueService.getOperatorQueue({
+        diningType: 'instore',
+        pageable: Pageable.from(2, 8, '-createdAt'),
+      });
+
+      expect(mockPrisma.queueTicket.findMany).toHaveBeenCalledWith({
+        where: { queueDate: '2026-06-18', diningType: 'instore' },
+        orderBy: [{ createdAt: 'desc' }],
+        skip: 8,
+        take: 8,
+      });
+      expect(mockPrisma.queueTicket.count).toHaveBeenCalledWith({
+        where: { queueDate: '2026-06-18', diningType: 'instore' },
+      });
+      expect(result.pagination).toEqual({
+        page: 2,
+        limit: 8,
+        total: 13,
+        totalPages: 2,
+      });
     });
   });
 

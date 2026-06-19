@@ -23,3 +23,11 @@ export const UpdateTicketStatusSchema = z.object({
 export type UpdateTicketStatusInput = z.infer<
   typeof UpdateTicketStatusSchema
 >;
+
+export const OperatorQueueQuerySchema = z.object({
+  diningType: z.enum([DiningType.InStore, DiningType.Takeout]).optional(),
+});
+
+export type OperatorQueueQueryInput = z.infer<
+  typeof OperatorQueueQuerySchema
+>;

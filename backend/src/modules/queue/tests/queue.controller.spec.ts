@@ -19,7 +19,7 @@ jest.mock('../queue.service', () => ({
 const mockService = queueService as jest.Mocked<typeof queueService>;
 
 function makeReq(overrides: Partial<Request> = {}): Partial<Request> {
-  return { body: {}, ...overrides };
+  return { body: {}, query: {}, ...overrides };
 }
 
 function makeRes() {
@@ -124,6 +124,12 @@ describe('QueueController', () => {
         currentTime: new Date().toISOString(),
         queueDate: '2026-06-18',
         tickets: [sampleTicket],
+        pagination: {
+          page: 1,
+          limit: 20,
+          total: 1,
+          totalPages: 1,
+        },
         nextTicket: sampleTicket,
         counts: {
           waiting: 1,
@@ -140,8 +146,88 @@ describe('QueueController', () => {
 
       await operatorQueueController(makeReq() as Request, res as Response);
 
+      expect(mockService.getOperatorQueue).toHaveBeenCalledWith({
+        diningType: undefined,
+        pageable: expect.objectContaining({
+          page: 1,
+          limit: 20,
+          offset: 0,
+        }),
+      });
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith({ data: queue });
+    });
+
+    it('passes dining type and pagination query to the service', async () => {
+      const res = makeRes();
+      const queue = {
+        currentTime: new Date().toISOString(),
+        queueDate: '2026-06-18',
+        tickets: [sampleTicket],
+        pagination: {
+          page: 2,
+          limit: 8,
+          total: 13,
+          totalPages: 2,
+        },
+        nextTicket: sampleTicket,
+        counts: {
+          waiting: 1,
+          called: 0,
+          seated: 0,
+          ordered: 0,
+          completed: 0,
+          expired: 0,
+          cancelled: 0,
+          no_show: 0,
+        },
+      };
+      mockService.getOperatorQueue.mockResolvedValue(queue);
+
+      await operatorQueueController(
+        makeReq({
+          query: { diningType: 'instore', page: '2', limit: '8' },
+        }) as Request,
+        res as Response,
+      );
+
+      expect(mockService.getOperatorQueue).toHaveBeenCalledWith({
+        diningType: 'instore',
+        pageable: expect.objectContaining({
+          page: 2,
+          limit: 8,
+          offset: 8,
+        }),
+      });
+      expect(res.json).toHaveBeenCalledWith({ data: queue });
+    });
+
+    it('throws SYS_002 when pagination query is invalid', async () => {
+      const res = makeRes();
+
+      await expect(
+        operatorQueueController(
+          makeReq({ query: { page: '0' } }) as Request,
+          res as Response,
+        ),
+      ).rejects.toMatchObject({
+        code: 'SYS_002',
+        statusCode: 400,
+      });
+    });
+
+    it('throws SYS_002 when sort field is not allowed', async () => {
+      const res = makeRes();
+
+      await expect(
+        operatorQueueController(
+          makeReq({ query: { sort: 'qrToken' } }) as Request,
+          res as Response,
+        ),
+      ).rejects.toMatchObject({
+        code: 'SYS_002',
+        statusCode: 400,
+      });
     });
   });
 

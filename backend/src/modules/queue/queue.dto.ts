@@ -1,4 +1,5 @@
 import type { DiningType, TicketStatus } from './queue.types';
+import type { Pagination } from '../../shared/types/response.type';
 
 // Public shape of a single queue ticket. Ids are ULID strings (DATABASE.md §4).
 export interface QueueTicketResponse {
@@ -43,6 +44,7 @@ export interface QueueOperatorResponse {
   currentTime: string;
   queueDate: string;
   tickets: QueueOperatorTicket[];
+  pagination: Pagination;
   nextTicket: QueueOperatorTicket | null;
   counts: Record<TicketStatus, number>;
 }

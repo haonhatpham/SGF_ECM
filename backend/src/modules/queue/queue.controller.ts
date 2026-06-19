@@ -1,12 +1,20 @@
 import { Request, Response } from 'express';
 import { ValidationError } from '../../shared/errors/commonErrors';
+import { extractPageable } from '../../shared/pagination';
 import { serialize } from '../../shared/utils/response.util';
 import * as queueService from './queue.service';
 import {
   IssueTicketSchema,
+  OperatorQueueQuerySchema,
   TicketIdParamSchema,
   UpdateTicketStatusSchema,
 } from './queue.request';
+
+const OPERATOR_QUEUE_SORT_FIELDS = [
+  'queueNumber',
+  'createdAt',
+  'status',
+] as const;
 
 export async function issueTicketController(
   req: Request,
@@ -35,10 +43,19 @@ export async function callNextController(
 }
 
 export async function operatorQueueController(
-  _req: Request,
+  req: Request,
   res: Response,
 ): Promise<void> {
-  const queue = await queueService.getOperatorQueue();
+  const query = OperatorQueueQuerySchema.safeParse(req.query);
+  if (!query.success) {
+    throw new ValidationError(query.error.flatten());
+  }
+
+  const pageable = extractPageable(req, OPERATOR_QUEUE_SORT_FIELDS);
+  const queue = await queueService.getOperatorQueue({
+    diningType: query.data.diningType,
+    pageable,
+  });
 
   res.status(200).json(serialize(queue));
 }
