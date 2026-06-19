@@ -1,0 +1,75 @@
+import { Request, Response } from 'express';
+import { ValidationError } from '../../shared/errors/commonErrors';
+import { serialize } from '../../shared/utils/response.util';
+import * as queueService from './queue.service';
+import {
+  IssueTicketSchema,
+  TicketIdParamSchema,
+  UpdateTicketStatusSchema,
+} from './queue.request';
+
+export async function issueTicketController(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const body = IssueTicketSchema.safeParse(req.body);
+  if (!body.success) {
+    throw new ValidationError(body.error.flatten());
+  }
+
+  const ticket = await queueService.issueTicket(
+    body.data,
+    req.user?.sub ?? null,
+  );
+
+  res.status(201).json(serialize(ticket));
+}
+
+export async function callNextController(
+  _req: Request,
+  res: Response,
+): Promise<void> {
+  const ticket = await queueService.callNext();
+
+  res.status(200).json(serialize(ticket));
+}
+
+export async function operatorQueueController(
+  _req: Request,
+  res: Response,
+): Promise<void> {
+  const queue = await queueService.getOperatorQueue();
+
+  res.status(200).json(serialize(queue));
+}
+
+export async function updateTicketStatusController(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const params = TicketIdParamSchema.safeParse(req.params);
+  if (!params.success) {
+    throw new ValidationError(params.error.flatten());
+  }
+
+  const body = UpdateTicketStatusSchema.safeParse(req.body);
+  if (!body.success) {
+    throw new ValidationError(body.error.flatten());
+  }
+
+  const ticket = await queueService.updateTicketStatus(
+    params.data.id,
+    body.data,
+  );
+
+  res.status(200).json(serialize(ticket));
+}
+
+export async function displayController(
+  _req: Request,
+  res: Response,
+): Promise<void> {
+  const display = await queueService.getDisplay();
+
+  res.status(200).json(serialize(display));
+}
