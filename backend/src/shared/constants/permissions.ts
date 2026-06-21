@@ -3,6 +3,12 @@ export const PERMISSIONS = {
   USER_WRITE: 'user:write',
   USER_DELETE: 'user:delete',
 
+  ROLE_READ: 'role:read',
+  ROLE_WRITE: 'role:write',
+  ROLE_DELETE: 'role:delete',
+
+  PERMISSION_READ: 'permission:read',
+
   MENU_READ: 'menu:read',
   MENU_WRITE: 'menu:write',
   MENU_DELETE: 'menu:delete',
