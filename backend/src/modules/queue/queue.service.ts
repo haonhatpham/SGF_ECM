@@ -1,13 +1,16 @@
 import prisma from '../../config/database';
+import type { QueueTicketWhereInput } from '../../generated/prisma/models/QueueTicket';
 import { AppError } from '../../shared/errors/AppError';
 import { ERROR_CODES } from '../../shared/constants/error-codes';
 import { generateId } from '../../shared/utils/id.util';
+import { generateToken } from '../../shared/utils/hash.util';
 import { getStoreDate } from '../../shared/utils/date.util';
 import { Pageable, type Direction } from '../../shared/pagination';
 import type {
   QueueDisplayResponse,
   QueueDisplayTicket,
   QueueOperatorResponse,
+  QueueTicketLookupResponse,
   QueueTicketResponse,
 } from './queue.dto';
 import {
@@ -23,6 +26,7 @@ import type {
   IssueTicketInput,
   UpdateTicketStatusInput,
 } from './queue.request';
+import { publishQueueUpdated } from './queue.events';
 
 interface GetOperatorQueueInput {
   diningType?: DiningType;
@@ -61,11 +65,6 @@ function isUniqueConflict(error: unknown): boolean {
     'code' in error &&
     (error as { code?: unknown }).code === 'P2002'
   );
-}
-
-function buildQrToken(queueDate: string, queueNumber: number): string {
-  const compactDate = queueDate.replace(/-/g, '');
-  return `${compactDate}-${String(queueNumber).padStart(4, '0')}`;
 }
 
 const STATUS_ORDER: TicketStatus[] = [
@@ -166,12 +165,16 @@ export async function issueTicket(
             diningType: input.diningType,
             partySize: input.partySize,
             status: TicketStatus.Waiting,
-            qrToken: buildQrToken(queueDate, queueNumber),
+            // Opaque 256-bit token prevents enumeration through the public
+            // QR lookup endpoint.
+            qrToken: generateToken(32),
             customerId,
           },
         });
       });
-      return toTicketResponse(ticket);
+      const response = toTicketResponse(ticket);
+      publishQueueUpdated(response.id);
+      return response;
     } catch (error) {
       if (isUniqueConflict(error)) continue;
       throw error;
@@ -220,7 +223,9 @@ export async function callNext(): Promise<QueueTicketResponse> {
     });
 
     if (!ticket) continue;
-    return toTicketResponse(ticket);
+    const response = toTicketResponse(ticket);
+    publishQueueUpdated(response.id);
+    return response;
   }
 
   throw new AppError(
@@ -230,13 +235,46 @@ export async function callNext(): Promise<QueueTicketResponse> {
   );
 }
 
+export async function getTicketByQrToken(
+  qrToken: string,
+): Promise<QueueTicketLookupResponse> {
+  const ticket = await prisma.queueTicket.findUnique({
+    where: { qrToken },
+    select: {
+      queueNumber: true,
+      queueDate: true,
+      diningType: true,
+      partySize: true,
+      status: true,
+      updatedAt: true,
+    },
+  });
+
+  if (!ticket) {
+    throw new AppError(
+      ERROR_CODES.QUEUE_TICKET_NOT_FOUND,
+      'Queue ticket not found',
+      404,
+    );
+  }
+
+  return {
+    queueNumber: ticket.queueNumber,
+    queueDate: ticket.queueDate,
+    diningType: ticket.diningType as DiningType,
+    partySize: ticket.partySize,
+    status: ticket.status as TicketStatus,
+    updatedAt: ticket.updatedAt.toISOString(),
+  };
+}
+
 // Operator read model for today's queue management screen.
 export async function getOperatorQueue(
   input: GetOperatorQueueInput = {},
 ): Promise<QueueOperatorResponse> {
   const queueDate = getStoreDate();
   const pageable = input.pageable ?? Pageable.from();
-  const ticketWhere: any = { queueDate };
+  const ticketWhere: QueueTicketWhereInput = { queueDate };
   if (input.diningType) {
     ticketWhere.diningType = input.diningType;
   }
@@ -302,12 +340,30 @@ export async function updateTicketStatus(
     );
   }
 
-  const updated = await prisma.queueTicket.update({
-    where: { id: ticketId },
+  const update = await prisma.queueTicket.updateMany({
+    where: {
+      id: ticketId,
+      queueDate,
+      status: currentStatus,
+    },
     data: { status: input.status },
   });
 
-  return toTicketResponse(updated);
+  if (update.count !== 1) {
+    throw new AppError(
+      ERROR_CODES.QUEUE_INVALID_STATUS_TRANSITION,
+      'Ticket status changed concurrently, please refresh and retry',
+      409,
+    );
+  }
+
+  const updated = await prisma.queueTicket.findUniqueOrThrow({
+    where: { id: ticketId },
+  });
+
+  const response = toTicketResponse(updated);
+  publishQueueUpdated(response.id);
+  return response;
 }
 
 // Read model for the customer-facing queue display.

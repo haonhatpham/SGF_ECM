@@ -1,15 +1,5 @@
--- Target-first reset migration for development.
--- The project is still in scaffold/dev mode, and `prisma migrate reset` is the
--- accepted path for this migration. Existing auth/RBAC/queue tables are
--- recreated with ULID string IDs and refresh-token rotation fields.
-
-DROP TABLE IF EXISTS "queue_tickets";
-DROP TABLE IF EXISTS "refresh_tokens";
-DROP TABLE IF EXISTS "user_roles";
-DROP TABLE IF EXISTS "role_permissions";
-DROP TABLE IF EXISTS "users";
-DROP TABLE IF EXISTS "permissions";
-DROP TABLE IF EXISTS "roles";
+-- Initial auth/RBAC/queue schema. This migration only creates objects and
+-- never drops existing application tables or data.
 
 CREATE TABLE "roles" (
     "id" VARCHAR(26) NOT NULL,

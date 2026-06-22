@@ -26,7 +26,12 @@ jest.mock('../../../config/database', () => {
 });
 
 jest.mock('../../../config/jwt', () => ({
-  jwtConfig: { secret: 'test-secret', expiresIn: '15m' },
+  jwtConfig: {
+    secret: 'test-secret',
+    expiresIn: '15m',
+    refreshExpiresIn: '7d',
+    refreshExpiresMs: 7 * 24 * 60 * 60 * 1000,
+  },
 }));
 
 jest.mock('../../../shared/utils/hash.util');

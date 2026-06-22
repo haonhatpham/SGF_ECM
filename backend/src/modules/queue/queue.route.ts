@@ -7,18 +7,23 @@ import {
   callNextController,
   displayController,
   operatorQueueController,
+  ticketLookupController,
   updateTicketStatusController,
 } from './queue.controller';
 
 // Route sub-paths under QUEUE_BASE_PATH (/api/v1/queue).
 export const QUEUE_ROUTES = {
   TICKETS: '/tickets',
+  TICKET_LOOKUP: '/tickets/qr/:qrToken',
   TICKET_STATUS: '/tickets/:id/status',
   CALL_NEXT: '/tickets/call-next',
   DISPLAY: '/display',
 } as const;
 
 export const queueRouter = Router();
+
+// Public status lookup for the opaque token printed in the ticket QR code.
+queueRouter.get(QUEUE_ROUTES.TICKET_LOOKUP, ticketLookupController);
 
 // Customer "lấy số": issue a daily queue ticket.
 queueRouter.post(

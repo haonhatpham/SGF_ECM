@@ -10,6 +10,7 @@ jest.mock('../../../config/database', () => {
     count: jest.fn(),
     updateMany: jest.fn(),
     update: jest.fn(),
+    findUnique: jest.fn(),
     findUniqueOrThrow: jest.fn(),
   };
   return {
@@ -29,6 +30,9 @@ jest.mock('../../../shared/utils/date.util', () => ({
 jest.mock('../../../shared/utils/id.util', () => ({
   generateId: () => 'TICKET01',
 }));
+jest.mock('../../../shared/utils/hash.util', () => ({
+  generateToken: () => 'a'.repeat(64),
+}));
 
 const mockPrisma = prisma as any;
 
@@ -40,8 +44,9 @@ function ticketRow(overrides: Record<string, unknown> = {}) {
     diningType: 'instore',
     partySize: 2,
     status: 'waiting',
-    qrToken: '20260618-0001',
+    qrToken: 'a'.repeat(64),
     createdAt: new Date('2026-06-18T02:00:00.000Z'),
+    updatedAt: new Date('2026-06-18T02:05:00.000Z'),
     ...overrides,
   };
 }
@@ -52,7 +57,7 @@ describe('QueueService', () => {
   describe('issueTicket', () => {
     const input = { diningType: 'instore' as const, partySize: 2 };
 
-    it('allocates the next number, builds the qrToken, and uses a ULID id', async () => {
+    it('allocates the next number and creates an opaque QR token', async () => {
       mockPrisma.queueTicket.findFirst.mockResolvedValue({ queueNumber: 137 });
       mockPrisma.queueTicket.create.mockImplementation(({ data }: any) =>
         ticketRow({
@@ -66,7 +71,7 @@ describe('QueueService', () => {
 
       expect(result.id).toBe('TICKET01');
       expect(result.queueNumber).toBe(138);
-      expect(result.qrToken).toBe('20260618-0138');
+      expect(result.qrToken).toBe('a'.repeat(64));
       expect(mockPrisma.$transaction).toHaveBeenCalled();
       expect(mockPrisma.queueTicket.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -107,6 +112,49 @@ describe('QueueService', () => {
 
       expect(result.queueNumber).toBe(1);
       expect(mockPrisma.queueTicket.create).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('getTicketByQrToken', () => {
+    it('returns only the public status fields', async () => {
+      mockPrisma.queueTicket.findUnique.mockResolvedValue({
+        queueNumber: 138,
+        queueDate: '2026-06-18',
+        diningType: 'instore',
+        partySize: 2,
+        status: 'called',
+        updatedAt: new Date('2026-06-18T02:05:00.000Z'),
+      });
+
+      const result = await queueService.getTicketByQrToken('a'.repeat(64));
+
+      expect(mockPrisma.queueTicket.findUnique).toHaveBeenCalledWith({
+        where: { qrToken: 'a'.repeat(64) },
+        select: {
+          queueNumber: true,
+          queueDate: true,
+          diningType: true,
+          partySize: true,
+          status: true,
+          updatedAt: true,
+        },
+      });
+      expect(result).toEqual({
+        queueNumber: 138,
+        queueDate: '2026-06-18',
+        diningType: 'instore',
+        partySize: 2,
+        status: 'called',
+        updatedAt: '2026-06-18T02:05:00.000Z',
+      });
+    });
+
+    it('throws QUE_003 when the QR token is unknown', async () => {
+      mockPrisma.queueTicket.findUnique.mockResolvedValue(null);
+
+      await expect(
+        queueService.getTicketByQrToken('unknown-token'),
+      ).rejects.toMatchObject({ code: 'QUE_003', statusCode: 404 });
     });
   });
 
@@ -228,7 +276,8 @@ describe('QueueService', () => {
       mockPrisma.queueTicket.findFirst.mockResolvedValue(
         ticketRow({ id: 'T2', status: 'called' }),
       );
-      mockPrisma.queueTicket.update.mockResolvedValue(
+      mockPrisma.queueTicket.updateMany.mockResolvedValue({ count: 1 });
+      mockPrisma.queueTicket.findUniqueOrThrow.mockResolvedValue(
         ticketRow({ id: 'T2', status: 'seated' }),
       );
 
@@ -237,10 +286,29 @@ describe('QueueService', () => {
       });
 
       expect(result.status).toBe('seated');
-      expect(mockPrisma.queueTicket.update).toHaveBeenCalledWith({
-        where: { id: 'T2' },
+      expect(mockPrisma.queueTicket.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'T2',
+          queueDate: '2026-06-18',
+          status: 'called',
+        },
         data: { status: 'seated' },
       });
+    });
+
+    it('throws QUE_002 when another operator changed the status first', async () => {
+      mockPrisma.queueTicket.findFirst.mockResolvedValue(
+        ticketRow({ id: 'T2', status: 'called' }),
+      );
+      mockPrisma.queueTicket.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        queueService.updateTicketStatus('T2', { status: 'seated' }),
+      ).rejects.toMatchObject({
+        code: 'QUE_002',
+        statusCode: 409,
+      });
+      expect(mockPrisma.queueTicket.findUniqueOrThrow).not.toHaveBeenCalled();
     });
 
     it('throws QUE_002 for an invalid transition', async () => {

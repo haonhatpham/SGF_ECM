@@ -5,7 +5,8 @@
     "private": true,
     "scripts": {
         "dev": "tsx watch src/server.ts",
-        "build": "tsc",
+        "prisma:generate": "prisma generate",
+        "build": "prisma generate && tsc",
         "start": "node dist/server.js",
         "lint": "eslint \"src/**/*.ts\" --fix",
         "format": "prettier --write \"src/**/*.ts\"",

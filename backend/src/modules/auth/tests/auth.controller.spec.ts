@@ -18,6 +18,12 @@ jest.mock('../../../config/app', () => ({
   appConfig: { isProduction: false },
 }));
 
+// auth.constants -> config/jwt -> config/env; mock jwt so the controller spec
+// never loads real env config.
+jest.mock('../../../config/jwt', () => ({
+  jwtConfig: { refreshExpiresMs: 7 * 24 * 60 * 60 * 1000 },
+}));
+
 const mockService = authService as jest.Mocked<typeof authService>;
 
 function makeReq(overrides: Partial<Request> = {}): Partial<Request> {

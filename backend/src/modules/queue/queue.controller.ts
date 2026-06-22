@@ -6,10 +6,10 @@ import * as queueService from './queue.service';
 import {
   IssueTicketSchema,
   OperatorQueueQuerySchema,
+  QrTokenParamSchema,
   TicketIdParamSchema,
   UpdateTicketStatusSchema,
 } from './queue.request';
-
 const OPERATOR_QUEUE_SORT_FIELDS = [
   'queueNumber',
   'createdAt',
@@ -42,7 +42,20 @@ export async function callNextController(
   res.status(200).json(serialize(ticket));
 }
 
-export async function operatorQueueController(
+export async function ticketLookupController(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const params = QrTokenParamSchema.safeParse(req.params);
+  if (!params.success) {
+    throw new ValidationError(params.error.flatten());
+  }
+
+  const ticket = await queueService.getTicketByQrToken(params.data.qrToken);
+  res.status(200).json(serialize(ticket));
+}
+
+export async function operatorQueueController(  
   req: Request,
   res: Response,
 ): Promise<void> {

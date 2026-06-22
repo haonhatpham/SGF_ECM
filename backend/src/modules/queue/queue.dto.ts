@@ -13,6 +13,16 @@ export interface QueueTicketResponse {
   createdAt: string;
 }
 
+// Public status view returned after scanning a printed QR code.
+export interface QueueTicketLookupResponse {
+  queueNumber: number;
+  queueDate: string;
+  diningType: DiningType;
+  partySize: number;
+  status: TicketStatus;
+  updatedAt: string;
+}
+
 export interface QueueDisplayBucket {
   tickets: QueueDisplayTicket[];
   numbers: number[];

@@ -16,18 +16,18 @@ export const TicketIdParamSchema = z.object({
   id: z.string().min(1),
 });
 
+export const QrTokenParamSchema = z.object({
+  qrToken: z.string().trim().min(1).max(100),
+});
+
 export const UpdateTicketStatusSchema = z.object({
   status: z.enum(OPERATOR_MANAGED_TICKET_STATUSES),
 });
 
-export type UpdateTicketStatusInput = z.infer<
-  typeof UpdateTicketStatusSchema
->;
+export type UpdateTicketStatusInput = z.infer<typeof UpdateTicketStatusSchema>;
 
 export const OperatorQueueQuerySchema = z.object({
   diningType: z.enum([DiningType.InStore, DiningType.Takeout]).optional(),
 });
 
-export type OperatorQueueQueryInput = z.infer<
-  typeof OperatorQueueQuerySchema
->;
+export type OperatorQueueQueryInput = z.infer<typeof OperatorQueueQuerySchema>;

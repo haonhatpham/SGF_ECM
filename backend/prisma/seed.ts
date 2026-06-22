@@ -3,6 +3,7 @@ import { faker } from '@faker-js/faker';
 import bcrypt from 'bcrypt';
 import prisma from '../src/config/database';
 import { ROLES } from '../src/shared/constants/roles';
+import { PERMISSIONS } from '../src/shared/constants/permissions';
 import { generateId } from '../src/shared/utils/id.util';
 
 const SALT_ROUNDS = 10;
@@ -21,51 +22,65 @@ async function seedRoles() {
   return prisma.role.findMany();
 }
 
-const PERMISSIONS = [
-  { name: 'menu:read', description: 'View menu items' },
-  { name: 'menu:write', description: 'Create / update menu items' },
-  { name: 'menu:delete', description: 'Delete menu items' },
-  { name: 'inventory:read', description: 'View inventory stock' },
-  { name: 'inventory:write', description: 'Create / update inventory stock' },
-  { name: 'order:read', description: 'View orders' },
-  { name: 'order:write', description: 'Create / update orders' },
-  { name: 'order:delete', description: 'Cancel / delete orders' },
-  { name: 'order:transition', description: 'Transition order status' },
-  { name: 'user:read', description: 'View user list' },
-  { name: 'user:write', description: 'Create / update users' },
-  { name: 'user:delete', description: 'Deactivate / delete users' },
-  { name: 'role:read', description: 'View roles' },
-  { name: 'role:write', description: 'Create / update roles' },
-  { name: 'role:delete', description: 'Delete roles' },
-  { name: 'permission:read', description: 'View permissions' },
-  { name: 'queue:read', description: 'View queue display' },
-  { name: 'queue:create', description: 'Issue queue tickets' },
-  { name: 'queue:call', description: 'Call the next waiting ticket' },
-  { name: 'report:read', description: 'View reports and statistics' },
+// Permission names come from the shared PERMISSIONS constant so the seed can
+// never drift from what `requirePermission` actually enforces. Descriptions are
+// seed-only metadata.
+const PERMISSION_DEFINITIONS = [
+  { name: PERMISSIONS.MENU_READ, description: 'View menu items' },
+  { name: PERMISSIONS.MENU_WRITE, description: 'Create / update menu items' },
+  { name: PERMISSIONS.MENU_DELETE, description: 'Delete menu items' },
+  { name: PERMISSIONS.INVENTORY_READ, description: 'View inventory stock' },
+  {
+    name: PERMISSIONS.INVENTORY_WRITE,
+    description: 'Create / update inventory stock',
+  },
+  { name: PERMISSIONS.ORDER_READ, description: 'View orders' },
+  { name: PERMISSIONS.ORDER_WRITE, description: 'Create / update orders' },
+  { name: PERMISSIONS.ORDER_DELETE, description: 'Cancel / delete orders' },
+  { name: PERMISSIONS.ORDER_TRANSITION, description: 'Transition order status' },
+  { name: PERMISSIONS.USER_READ, description: 'View user list' },
+  { name: PERMISSIONS.USER_WRITE, description: 'Create / update users' },
+  { name: PERMISSIONS.USER_DELETE, description: 'Deactivate / delete users' },
+  { name: PERMISSIONS.ROLE_READ, description: 'View roles' },
+  { name: PERMISSIONS.ROLE_WRITE, description: 'Create / update roles' },
+  { name: PERMISSIONS.ROLE_DELETE, description: 'Delete roles' },
+  { name: PERMISSIONS.PERMISSION_READ, description: 'View permissions' },
+  { name: PERMISSIONS.QUEUE_READ, description: 'View queue display' },
+  { name: PERMISSIONS.QUEUE_CREATE, description: 'Issue queue tickets' },
+  { name: PERMISSIONS.QUEUE_CALL, description: 'Call the next waiting ticket' },
+  { name: PERMISSIONS.REPORT_READ, description: 'View reports and statistics' },
 ];
 
 // Per-role permission bundles. Protected routes use `requirePermission`, which
 // resolves the user's effective permission set through these mappings.
 const ROLE_PERMISSIONS: Record<string, string[]> = {
-  [ROLES.ADMIN]: PERMISSIONS.map(p => p.name),
+  [ROLES.ADMIN]: PERMISSION_DEFINITIONS.map(p => p.name),
   [ROLES.OPERATOR]: [
-    'menu:read',
-    'inventory:read',
-    'order:read',
-    'order:write',
-    'order:transition',
-    'queue:read',
-    'queue:call',
+    PERMISSIONS.MENU_READ,
+    PERMISSIONS.INVENTORY_READ,
+    PERMISSIONS.ORDER_READ,
+    PERMISSIONS.ORDER_WRITE,
+    PERMISSIONS.ORDER_TRANSITION,
+    PERMISSIONS.QUEUE_READ,
+    PERMISSIONS.QUEUE_CALL,
   ],
-  [ROLES.CUSTOMER]: ['menu:read', 'order:write', 'queue:read', 'queue:create'],
+  [ROLES.CUSTOMER]: [
+    PERMISSIONS.MENU_READ,
+    PERMISSIONS.ORDER_WRITE,
+    PERMISSIONS.QUEUE_READ,
+    PERMISSIONS.QUEUE_CREATE,
+  ],
 };
 
 async function seedPermissions() {
   await prisma.permission.createMany({
-    data: PERMISSIONS.map(permission => ({ id: generateId(), ...permission })),
+    data: PERMISSION_DEFINITIONS.map(permission => ({
+      id: generateId(),
+      ...permission,
+    })),
     skipDuplicates: true,
   });
-  console.log(`✓ Permissions seeded (${PERMISSIONS.length})`);
+  console.log(`✓ Permissions seeded (${PERMISSION_DEFINITIONS.length})`);
   return prisma.permission.findMany();
 }
 

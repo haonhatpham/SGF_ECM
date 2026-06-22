@@ -3,6 +3,7 @@ import {
   issueTicketController,
   callNextController,
   operatorQueueController,
+  ticketLookupController,
   updateTicketStatusController,
   displayController,
 } from '../queue.controller';
@@ -11,6 +12,7 @@ import * as queueService from '../queue.service';
 jest.mock('../queue.service', () => ({
   issueTicket: jest.fn(),
   callNext: jest.fn(),
+  getTicketByQrToken: jest.fn(),
   getOperatorQueue: jest.fn(),
   updateTicketStatus: jest.fn(),
   getDisplay: jest.fn(),
@@ -36,7 +38,7 @@ const sampleTicket = {
   diningType: 'instore' as const,
   partySize: 2,
   status: 'waiting' as const,
-  qrToken: '20260618-0138',
+  qrToken: 'a'.repeat(64),
   createdAt: new Date('2026-06-18T02:00:00.000Z').toISOString(),
 };
 
@@ -114,6 +116,38 @@ describe('QueueController', () => {
       expect(res.json).toHaveBeenCalledWith({
         data: { ...sampleTicket, status: 'called' },
       });
+    });
+  });
+
+  describe('ticketLookupController', () => {
+    it('returns the public ticket status for a QR token', async () => {
+      const lookup = {
+        queueNumber: 138,
+        queueDate: '2026-06-18',
+        diningType: 'instore' as const,
+        partySize: 2,
+        status: 'called' as const,
+        updatedAt: '2026-06-18T02:05:00.000Z',
+      };
+      const req = makeReq({ params: { qrToken: 'a'.repeat(64) } });
+      const res = makeRes();
+      mockService.getTicketByQrToken.mockResolvedValue(lookup);
+
+      await ticketLookupController(req as Request, res as Response);
+
+      expect(mockService.getTicketByQrToken).toHaveBeenCalledWith(
+        'a'.repeat(64),
+      );
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({ data: lookup });
+    });
+
+    it('rejects an empty QR token', async () => {
+      const req = makeReq({ params: { qrToken: '' } });
+
+      await expect(
+        ticketLookupController(req as Request, makeRes() as Response),
+      ).rejects.toMatchObject({ code: 'SYS_002', statusCode: 400 });
     });
   });
 
@@ -245,10 +279,9 @@ describe('QueueController', () => {
 
       await updateTicketStatusController(req as Request, res as Response);
 
-      expect(mockService.updateTicketStatus).toHaveBeenCalledWith(
-        'TICKET01',
-        { status: 'seated' },
-      );
+      expect(mockService.updateTicketStatus).toHaveBeenCalledWith('TICKET01', {
+        status: 'seated',
+      });
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith({
         data: { ...sampleTicket, status: 'seated' },

@@ -4,6 +4,7 @@ export { queueRouter } from './queue.route';
 export * as QueueService from './queue.service';
 export type {
   QueueTicketResponse,
+  QueueTicketLookupResponse,
   QueueDisplayResponse,
   QueueDisplayBucket,
   QueueDisplayTicket,
