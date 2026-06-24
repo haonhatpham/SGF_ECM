@@ -3,6 +3,8 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import pinoHttp from 'pino-http';
+import { logger } from './config/logger';
 import {
   errorHandler,
   malformedJsonHandler,
@@ -10,6 +12,7 @@ import {
 import { apiLimiter } from './shared/middleware/rateLimit';
 import { notFound } from './shared/middleware/notFound';
 import { authRouter } from './modules/auth';
+import { healthRouter } from './modules/health';
 import { permissionRouter } from './modules/permission';
 import { queueRouter } from './modules/queue';
 import { roleRouter } from './modules/role';
@@ -28,11 +31,14 @@ import {
 
 const app = express();
 
+app.use(pinoHttp({ logger }));
 app.use(helmet());
 app.use(cors({ origin: appConfig.corsOrigin, credentials: true }));
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 app.use(malformedJsonHandler);
 app.use(cookieParser());
+
+app.use(healthRouter);
 
 app.use(API_PREFIX, apiLimiter);
 app.use(AUTH_BASE_PATH, authRouter);

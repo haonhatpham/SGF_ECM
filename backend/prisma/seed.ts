@@ -103,14 +103,15 @@ async function seedUsers(roles: { id: string; name: string }[]) {
   const roleMap = new Map(roles.map(r => [r.name, r.id]));
   const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, SALT_ROUNDS);
 
-  // Fixed accounts — upsert để idempotent
-  const fixedAccounts = [
-    { email: 'admin@example.com',    fullName: 'Admin User',    role: ROLES.ADMIN },
-    { email: 'operator@example.com', fullName: 'Operator User', role: ROLES.OPERATOR },
-    { email: 'customer@example.com', fullName: 'Customer User', role: ROLES.CUSTOMER },
+  const accounts = [
+    { email: 'admin@example.com',     fullName: 'Admin User',      role: ROLES.ADMIN },
+    { email: 'operator1@example.com', fullName: 'Operator One',    role: ROLES.OPERATOR },
+    { email: 'operator2@example.com', fullName: 'Operator Two',    role: ROLES.OPERATOR },
+    { email: 'operator3@example.com', fullName: 'Operator Three',  role: ROLES.OPERATOR },
+    { email: 'customer@example.com',  fullName: 'Customer User',   role: ROLES.CUSTOMER },
   ];
 
-  for (const account of fixedAccounts) {
+  for (const account of accounts) {
     const user = await prisma.user.upsert({
       where: { email: account.email },
       update: {},
@@ -129,26 +130,7 @@ async function seedUsers(roles: { id: string; name: string }[]) {
     });
   }
 
-  console.log('✓ Fixed accounts seeded (admin / operator / customer)');
-
-  // Faker users — 1 user mỗi role
-  const roleList = [ROLES.ADMIN, ROLES.OPERATOR, ROLES.CUSTOMER];
-  for (const roleName of roleList) {
-    const user = await prisma.user.create({
-      data: {
-        id: generateId(),
-        email: `${faker.string.alphanumeric(8).toLowerCase()}@example.com`,
-        fullName: faker.person.fullName(),
-        passwordHash,
-        phone: faker.string.numeric(10),
-      },
-    });
-    await prisma.userRole.create({
-      data: { userId: user.id, roleId: roleMap.get(roleName)! },
-    });
-  }
-
-  console.log('✓ Faker users seeded (3 users, one per role)');
+  console.log('✓ Users seeded (1 admin / 3 operators / 1 customer)');
 }
 
 async function main() {
@@ -160,10 +142,12 @@ async function main() {
   console.log('');
   console.log('✅ Seed complete!');
   console.log('');
-  console.log('Fixed accounts (password: Admin123456!):');
-  console.log('  admin@example.com    → role: admin');
-  console.log('  operator@example.com → role: operator');
-  console.log('  customer@example.com → role: customer');
+  console.log('Accounts (password: Admin123456!):');
+  console.log('  admin@example.com     → role: admin');
+  console.log('  operator1@example.com → role: operator');
+  console.log('  operator2@example.com → role: operator');
+  console.log('  operator3@example.com → role: operator');
+  console.log('  customer@example.com  → role: customer');
 }
 
 main()

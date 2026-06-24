@@ -82,7 +82,7 @@ function getOperatorStatusRank(status: string): number {
   const index = STATUS_ORDER.findIndex((item) => item === status);
   return index === -1 ? STATUS_ORDER.length : index;
 }
-//test
+
 function compareOperatorTickets(a: TicketRow, b: TicketRow): number {
   const statusDiff =
     getOperatorStatusRank(a.status) - getOperatorStatusRank(b.status);

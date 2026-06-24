@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { appConfig } from '../../config/app';
+import { logger } from '../../config/logger';
 import { AppError } from './AppError';
 import { ERROR_CODES } from '../constants/error-codes';
 import { MalformedJsonError } from './commonErrors';
@@ -33,13 +34,16 @@ export function errorHandler(
   _next: NextFunction,
 ): void {
   if (err instanceof AppError) {
-    console.warn('[AppError]', {
-      code: err.code,
-      status: err.statusCode,
-      method: req.method,
-      path: req.originalUrl,
-      message: err.message,
-    });
+    logger.warn(
+      {
+        code: err.code,
+        status: err.statusCode,
+        method: req.method,
+        path: req.originalUrl,
+        message: err.message,
+      },
+      'AppError',
+    );
 
     const shouldExpose = !appConfig.isProduction || err.expose;
     const body: {
@@ -66,11 +70,14 @@ export function errorHandler(
     return;
   }
 
-  console.error('[Unhandled Error]', {
-    err,
-    method: req.method,
-    path: req.originalUrl,
-  });
+  logger.error(
+    {
+      err,
+      method: req.method,
+      path: req.originalUrl,
+    },
+    'Unhandled Error',
+  );
 
   const message =
     !appConfig.isProduction && err instanceof Error

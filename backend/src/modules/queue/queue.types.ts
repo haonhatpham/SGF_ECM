@@ -29,7 +29,7 @@ export const DiningType = {
 } as const;
 export type DiningType = (typeof DiningType)[keyof typeof DiningType];
 
-export const MAX_PARTY_SIZE = 5;
+export const MAX_PARTY_SIZE = 10;
 
 // How many waiting numbers per dining type are listed on the display before the
 // rest are collapsed into `overflowCount`.
