@@ -95,21 +95,34 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
+enum QueueTicketStatus {
+  waiting
+  called
+  seated
+  ordered
+  completed
+  expired
+  cancelled
+  no_show
+
+  @@map("queue_ticket_status")
+}
+
 // Queue ticket — "lấy số" flow. A customer picks dining type + party size and
 // receives a daily sequential queue number. queueNumber resets per queueDate
 // (store-local YYYY-MM-DD). The optional Order link is deferred until the order
 // module exists (see DATABASE.md §6.1).
 model QueueTicket {
-  id          String   @id @db.VarChar(26)
-  queueNumber Int      @map("queue_number")
-  queueDate   String   @map("queue_date") @db.VarChar(10)
-  diningType  String   @map("dining_type") @db.VarChar(20)
-  partySize   Int      @default(1) @map("party_size")
-  status      String   @default("waiting") @db.VarChar(20)
-  qrToken     String   @unique @map("qr_token") @db.VarChar(100)
-  customerId  String?  @map("customer_id") @db.VarChar(26)
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id          String            @id @db.VarChar(26)
+  queueNumber Int               @map("queue_number")
+  queueDate   String            @map("queue_date") @db.VarChar(10)
+  diningType  String            @map("dining_type") @db.VarChar(20)
+  partySize   Int               @default(1) @map("party_size")
+  status      QueueTicketStatus @default(waiting)
+  qrToken     String            @unique @map("qr_token") @db.VarChar(100)
+  customerId  String?           @map("customer_id") @db.VarChar(26)
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
 
   customer User? @relation(fields: [customerId], references: [id])
 
@@ -117,5 +130,6 @@ model QueueTicket {
   @@index([queueDate], map: "idx_queue_tickets_queue_date")
   @@index([status], map: "idx_queue_tickets_status")
   @@index([diningType], map: "idx_queue_tickets_dining_type")
+  @@index([queueDate, status], map: "idx_queue_tickets_date_status")
   @@map("queue_tickets")
 }

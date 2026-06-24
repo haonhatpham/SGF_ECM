@@ -1,11 +1,12 @@
 import prisma from '../../config/database';
 import type { QueueTicketWhereInput } from '../../generated/prisma/models/QueueTicket';
+import { QueueTicketStatus } from '../../generated/prisma/client';
 import { AppError } from '../../shared/errors/AppError';
 import { ERROR_CODES } from '../../shared/constants/error-codes';
 import { generateId } from '../../shared/utils/id.util';
 import { generateToken } from '../../shared/utils/hash.util';
 import { getStoreDate } from '../../shared/utils/date.util';
-import { Pageable } from '../../shared/pagination';
+import { Pageable, type Direction } from '../../shared/pagination';
 import type {
   QueueDisplayResponse,
   QueueDisplayTicket,
@@ -39,7 +40,7 @@ interface TicketRow {
   queueDate: string;
   diningType: string;
   partySize: number;
-  status: string;
+  status: QueueTicketStatus;
   qrToken: string;
   createdAt: Date;
 }
@@ -51,7 +52,7 @@ function toTicketResponse(row: TicketRow): QueueTicketResponse {
     queueDate: row.queueDate,
     diningType: row.diningType as QueueTicketResponse['diningType'],
     partySize: row.partySize,
-    status: row.status as QueueTicketResponse['status'],
+    status: row.status,
     qrToken: row.qrToken,
     createdAt: row.createdAt.toISOString(),
   };
@@ -78,22 +79,20 @@ const STATUS_ORDER: TicketStatus[] = [
   TicketStatus.NoShow,
 ];
 
-function getOperatorStatusRank(status: string): number {
-  const index = STATUS_ORDER.findIndex((item) => item === status);
-  return index === -1 ? STATUS_ORDER.length : index;
-}
-
-function compareOperatorTickets(a: TicketRow, b: TicketRow): number {
-  const statusDiff =
-    getOperatorStatusRank(a.status) - getOperatorStatusRank(b.status);
-
-  if (statusDiff !== 0) {
-    return statusDiff;
+// Operator screen ordering. Default (unsorted) is status priority then queue
+// number — status is a PG enum so `status ASC` follows the declared lifecycle
+// order (waiting → … → no_show), and the lowest number within a status comes
+// first to match callNext. An explicit pageable sort overrides this.
+function buildOperatorOrderBy(
+  pageable: Pageable,
+): Array<Record<string, Direction>> {
+  if (pageable.sort.isUnsorted) {
+    return [{ status: 'asc' }, { queueNumber: 'asc' }];
   }
 
-  // Trong cùng status thì số nhỏ hơn đứng trước.
-  // Điều này giữ đúng logic callNext: gọi số nhỏ nhất trước.
-  return a.queueNumber - b.queueNumber;
+  return pageable.sort.orders.map((order) => ({
+    [String(order.property)]: order.direction,
+  }));
 }
 
 const VALID_OPERATOR_TRANSITIONS: Record<
@@ -269,7 +268,7 @@ export async function getTicketByQrToken(
     queueDate: ticket.queueDate,
     diningType: ticket.diningType as DiningType,
     partySize: ticket.partySize,
-    status: ticket.status as TicketStatus,
+    status: ticket.status,
     updatedAt: ticket.updatedAt.toISOString(),
   };
 }
@@ -285,9 +284,12 @@ export async function getOperatorQueue(
     ticketWhere.diningType = input.diningType;
   }
 
-  const [allTickets, total, countTickets, next] = await Promise.all([
+  const [pageTickets, total, countTickets, next] = await Promise.all([
     prisma.queueTicket.findMany({
       where: ticketWhere,
+      orderBy: buildOperatorOrderBy(pageable),
+      skip: pageable.offset,
+      take: pageable.limit,
     }),
     prisma.queueTicket.count({
       where: ticketWhere,
@@ -302,14 +304,10 @@ export async function getOperatorQueue(
     }),
   ]);
 
-  const tickets = allTickets
-    .sort(compareOperatorTickets)
-    .slice(pageable.offset, pageable.offset + pageable.limit);
-
   return {
     currentTime: new Date().toISOString(),
     queueDate,
-    tickets: tickets.map(toTicketResponse),
+    tickets: pageTickets.map(toTicketResponse),
     pagination: {
       page: pageable.page,
       limit: pageable.limit,
@@ -338,7 +336,7 @@ export async function updateTicketStatus(
     );
   }
 
-  const currentStatus = ticket.status as TicketStatus;
+  const currentStatus = ticket.status;
   if (!isValidOperatorTransition(currentStatus, input.status)) {
     throw new AppError(
       ERROR_CODES.QUEUE_INVALID_STATUS_TRANSITION,

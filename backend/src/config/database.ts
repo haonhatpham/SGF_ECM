@@ -29,7 +29,11 @@ prisma.$on('query', (event) => {
     'prisma:query',
   );
 });
-prisma.$on('warn', (event) => logger.warn({ target: event.target }, event.message));
-prisma.$on('error', (event) => logger.error({ target: event.target }, event.message));
+prisma.$on('warn', (event) =>
+  logger.warn({ target: event.target }, event.message),
+);
+prisma.$on('error', (event) =>
+  logger.error({ target: event.target }, event.message),
+);
 
 export default prisma;
