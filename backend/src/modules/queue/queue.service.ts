@@ -5,7 +5,7 @@ import { ERROR_CODES } from '../../shared/constants/error-codes';
 import { generateId } from '../../shared/utils/id.util';
 import { generateToken } from '../../shared/utils/hash.util';
 import { getStoreDate } from '../../shared/utils/date.util';
-import { Pageable, type Direction } from '../../shared/pagination';
+import { Pageable } from '../../shared/pagination';
 import type {
   QueueDisplayResponse,
   QueueDisplayTicket,
@@ -78,6 +78,24 @@ const STATUS_ORDER: TicketStatus[] = [
   TicketStatus.NoShow,
 ];
 
+function getOperatorStatusRank(status: string): number {
+  const index = STATUS_ORDER.findIndex((item) => item === status);
+  return index === -1 ? STATUS_ORDER.length : index;
+}
+//test
+function compareOperatorTickets(a: TicketRow, b: TicketRow): number {
+  const statusDiff =
+    getOperatorStatusRank(a.status) - getOperatorStatusRank(b.status);
+
+  if (statusDiff !== 0) {
+    return statusDiff;
+  }
+
+  // Trong cùng status thì số nhỏ hơn đứng trước.
+  // Điều này giữ đúng logic callNext: gọi số nhỏ nhất trước.
+  return a.queueNumber - b.queueNumber;
+}
+
 const VALID_OPERATOR_TRANSITIONS: Record<
   TicketStatus,
   OperatorManagedTicketStatus[]
@@ -122,18 +140,6 @@ function isValidOperatorTransition(
   toStatus: OperatorManagedTicketStatus,
 ): boolean {
   return VALID_OPERATOR_TRANSITIONS[fromStatus]?.includes(toStatus) ?? false;
-}
-
-function buildOperatorOrderBy(
-  pageable: Pageable,
-): Array<Record<string, Direction>> {
-  if (pageable.sort.isUnsorted) {
-    return [{ status: 'asc' }, { queueNumber: 'asc' }];
-  }
-
-  return pageable.sort.orders.map((order) => ({
-    [String(order.property)]: order.direction,
-  }));
 }
 
 // Issue a new daily queue ticket ("lấy số").
@@ -279,18 +285,15 @@ export async function getOperatorQueue(
     ticketWhere.diningType = input.diningType;
   }
 
-  const [tickets, total, countTickets, next] = await Promise.all([
+  const [allTickets, total, countTickets, next] = await Promise.all([
     prisma.queueTicket.findMany({
       where: ticketWhere,
-      orderBy: buildOperatorOrderBy(pageable),
-      skip: pageable.offset,
-      take: pageable.limit,
     }),
     prisma.queueTicket.count({
       where: ticketWhere,
     }),
     prisma.queueTicket.findMany({
-      where: { queueDate },
+      where: ticketWhere,
       select: { status: true },
     }),
     prisma.queueTicket.findFirst({
@@ -298,6 +301,10 @@ export async function getOperatorQueue(
       orderBy: { queueNumber: 'asc' },
     }),
   ]);
+
+  const tickets = allTickets
+    .sort(compareOperatorTickets)
+    .slice(pageable.offset, pageable.offset + pageable.limit);
 
   return {
     currentTime: new Date().toISOString(),

@@ -11,7 +11,7 @@ const envSchema = z.object({
     .default('development'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().default(60 * 1000),
-  RATE_LIMIT_MAX_REQUESTS: z.coerce.number().default(100),
+  RATE_LIMIT_MAX_REQUESTS: z.coerce.number().default(300),
 });
 
 const parsed = envSchema.safeParse(process.env);

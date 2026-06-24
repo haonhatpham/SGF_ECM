@@ -55,7 +55,7 @@ export async function ticketLookupController(
   res.status(200).json(serialize(ticket));
 }
 
-export async function operatorQueueController(  
+export async function operatorQueueController(
   req: Request,
   res: Response,
 ): Promise<void> {
