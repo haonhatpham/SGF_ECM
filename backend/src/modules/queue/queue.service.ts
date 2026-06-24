@@ -52,7 +52,7 @@ function toTicketResponse(row: TicketRow): QueueTicketResponse {
     queueDate: row.queueDate,
     diningType: row.diningType as QueueTicketResponse['diningType'],
     partySize: row.partySize,
-    status: row.status,
+    status: row.status as TicketStatus,
     qrToken: row.qrToken,
     createdAt: row.createdAt.toISOString(),
   };
